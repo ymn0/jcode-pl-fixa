@@ -1,0 +1,71 @@
+--- jcode.pl.orig	2026-12-01 02:18:21.654090452 +0000
++++ jcode-2.13.1.7-fixB.pl	2026-12-01 02:18:21.669306788 +0000
+@@ -28,6 +28,12 @@
+ ;#
+ ;; $rcsid = q$Id: jcode.pl,v 2.13.1.7 2011/04/13 01:49:42 utashiro Exp $;
+ ;#
++;# *** MODIFIED VERSION (2.13.1.7-fixB) ***
++;# This is NOT the original jcode.pl.  Bug-fix only (interface unchanged):
++;#  - jis2sjis: X0212 count overwrote total count; now accumulated
++;#  - removed use of deprecated $[
++;#
++;#
+ ;######################################################################
+ ;#
+ ;# PERL4 INTERFACE:
+@@ -258,6 +264,7 @@
+ ;#
+ sub init {
+     $version = $rcsid =~ /,v ([\d.]+)/ ? $1 : 'unknown';
++    $modified = q(2.13.1.7-fixB);
+ 
+     $re_bin  = '[\x00-\x06\x7f\xff]';
+ 
+@@ -347,8 +354,8 @@
+ ;#
+ sub get_inout {
+     local($esc_0208, $esc_asc);
+-    $_[$[] =~ /($re_jis0208)/o && ($esc_0208 = $1);
+-    $_[$[] =~ /($re_asc)/o && ($esc_asc = $1);
++    $_[0] =~ /($re_jis0208)/o && ($esc_0208 = $1);
++    $_[0] =~ /($re_asc)/o && ($esc_asc = $1);
+     ($esc_0208, $esc_asc);
+ }
+ 
+@@ -381,11 +388,11 @@
+ 	    $euc  += length($1);
+ 	}
+ 	$matched = &max($sjis, $euc);
+-	$code = ('euc', undef, 'sjis')[($sjis<=>$euc) + $[ + 1];
++	$code = ('euc', undef, 'sjis')[($sjis<=>$euc) + 1];
+     }
+     wantarray ? ($matched, $code) : $code;
+ }
+-sub max { $_[ $[ + ($_[ $[ ] < $_[ $[ + 1 ]) ]; }
++sub max { $_[0] < $_[1] ? $_[1] : $_[0]; }
+ 
+ ;#
+ ;# Convert any code to specified code.
+@@ -515,8 +522,8 @@
+ sub _jis2sjis {
+     local($esc, $s) = @_;
+     if ($esc =~ /^$re_jis0212/o) {
++	$n += length($s) / 2;
+ 	$s =~ s/../$undef_sjis/g;
+-	$n = length($s);
+     }
+     elsif ($esc !~ /^$re_asc/o) {
+ 	$n += $s =~ tr/\x21-\x7e/\xa1-\xfe/;
+@@ -612,10 +619,10 @@
+ ;# Cache control functions
+ ;#
+ sub cache {
+-    ($cache, $cache = 1)[$[];
++    ($cache, $cache = 1)[0];
+ }
+ sub nocache {
+-    ($cache, $cache = 0)[$[];
++    ($cache, $cache = 0)[0];
+ }
+ sub flushcache {
+     undef %e2s;

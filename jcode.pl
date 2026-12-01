@@ -28,12 +28,9 @@ package jcode;
 ;#
 ;; $rcsid = q$Id: jcode.pl,v 2.13.1.7 2011/04/13 01:49:42 utashiro Exp $;
 ;#
-;# *** MODIFIED VERSION (2.13.1.7-fixA) ***
+;# *** MODIFIED VERSION (2.13.1.7-fixB) ***
 ;# This is NOT the original jcode.pl.  Bug-fix only (interface unchanged):
-;#  - z2h_jis: unmapped X0208 KANA (small KA/KE, small WA, WI, WE) were deleted; now kept
 ;#  - jis2sjis: X0212 count overwrote total count; now accumulated
-;#  - convert: unknown in/out code died; now returns undef
-;#  - removed "uninitialized value" warnings (undef $opt, missing dakuten)
 ;#  - removed use of deprecated $[
 ;#
 ;#
@@ -267,7 +264,7 @@ package jcode;
 ;#
 sub init {
     $version = $rcsid =~ /,v ([\d.]+)/ ? $1 : 'unknown';
-    $modified = q(2.13.1.7-fixA);
+    $modified = q(2.13.1.7-fixB);
 
     $re_bin  = '[\x00-\x06\x7f\xff]';
 
@@ -406,7 +403,6 @@ sub convert {
     return (undef, $icode) if $icode eq 'binary';
     $ocode = 'jis' unless $ocode;
     $ocode = $icode if $ocode eq 'noconv';
-    return (undef, undef) unless defined $convf{$icode, $ocode};
     local(*f) = $convf{$icode, $ocode};
     &f(*s, $opt);
     wantarray ? (*f, $icode) : $icode;
@@ -603,7 +599,6 @@ sub e2s {
 ;#
 sub jis2jis {
     local(*s, $opt) = @_;
-    $opt = q() unless defined $opt;
     $s =~ s/$re_jis0208/$esc_0208/go;
     $s =~ s/$re_asc/$esc_asc/go;
     &h2z_jis(*s) if $opt =~ /z/;
@@ -611,13 +606,11 @@ sub jis2jis {
 }
 sub sjis2sjis {
     local(*s, $opt) = @_;
-    $opt = q() unless defined $opt;
     &h2z_sjis(*s) if $opt =~ /z/;
     &z2h_sjis(*s) if $opt =~ /h/;
 }
 sub euc2euc {
     local(*s, $opt) = @_;
-    $opt = q() unless defined $opt;
     &h2z_euc(*s) if $opt =~ /z/;
     &z2h_euc(*s) if $opt =~ /h/;
 }
@@ -649,7 +642,7 @@ sub h2z_jis {
 sub _h2z_jis {
     local($s) = @_;
     $n += $s =~ s/(([\x21-\x5f])([\x5e\x5f])?)/
-	$h2z{$1} || $h2z{$2} . (defined $3 ? $h2z{$3} : q())
+	$h2z{$1} || $h2z{$2} . $h2z{$3}
     /ge;
     $s;
 }
@@ -657,15 +650,15 @@ sub _h2z_jis {
 sub h2z_euc {
     local(*s) = @_;
     $s =~ s/\x8e([\xa1-\xdf])(\x8e([\xde\xdf]))?/
-	(defined $3 && $h2z{"$1$3"}) || $h2z{$1} . (defined $3 ? $h2z{$3} : q())
+	$h2z{"$1$3"} || $h2z{$1} . $h2z{$3}
     /ge;
 }
 
 sub h2z_sjis {
     local(*s, $n) = @_;
     $s =~ s/(($re_sjis_c)+)|(([\xa1-\xdf])([\xde\xdf])?)/
-	$1 || ($n++, defined $3 && $h2z{$3} ? $e2s{$h2z{$3}} || &e2s($h2z{$3})
-			      : &e2s($h2z{$4}) . (defined $5 ? &e2s($h2z{$5}) : q()))
+	$1 || ($n++, $h2z{$3} ? $e2s{$h2z{$3}} || &e2s($h2z{$3})
+			      : &e2s($h2z{$4}) . ($5 && &e2s($h2z{$5})))
     /geo;
     $n;
 }
@@ -688,21 +681,9 @@ sub _z2h_jis {
 sub __z2h_jis {
     local($s) = @_;
     return $esc_0208 . $s unless $s =~ /^%/ || $s =~ /^![\#\"&VW+,<]/;
-    local($out, $mode, $c) = (q(), q());
-    ;# Convert character by character.  Characters which have no X0201
-    ;# counterpart (e.g. small KA/KE) are kept as X0208, switching the
-    ;# escape sequence as needed, instead of being deleted.
-    foreach $c ($s =~ /../g) {
-	if (defined $z2h{$c}) {
-	    $out .= $esc_kana, $mode = q(k) if $mode ne q(k);
-	    $out .= $z2h{$c};
-	    $n++;
-	} else {
-	    $out .= $esc_0208, $mode = q(j) if $mode ne q(j);
-	    $out .= $c;
-	}
-    }
-    $out;
+    $n += length($s) / 2;
+    $s =~ s/(..)/$z2h{$1}/g;
+    $esc_kana . $s;
 }
 
 sub z2h_euc {
